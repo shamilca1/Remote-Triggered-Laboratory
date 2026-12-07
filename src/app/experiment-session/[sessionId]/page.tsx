@@ -438,13 +438,25 @@ function RunningSession({
         </div>
 
         <div className="mt-5 grid items-start gap-5 lg:grid-cols-[340px_1fr]">
-          <ControlPanel
-            controls={experiment.controls}
-            switches={switches}
-            pendingId={pendingControl}
-            disabled={quality === "DISCONNECTED" || ending}
-            onToggle={(control, next) => void toggle(control, next)}
-          />
+          <div className="space-y-3">
+            {laboratory.liveHardware && (
+              <div
+                role="note"
+                className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900"
+              >
+                <span className="font-semibold">ESP32 LED test mode.</span>{" "}
+                Only the Main Supply control sends ON/OFF to the ESP32 onboard LED. Other controls and the displayed readings remain simulated; no lab power circuit is being switched.
+              </div>
+            )}
+            <ControlPanel
+              controls={experiment.controls}
+              switches={switches}
+              pendingId={pendingControl}
+              disabled={quality === "DISCONNECTED" || ending}
+              onToggle={(control, next) => void toggle(control, next)}
+              liveHardware={laboratory.liveHardware}
+            />
+          </div>
           <div className="space-y-5">
             <ReadingTable
               experiment={experiment}

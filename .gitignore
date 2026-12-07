@@ -4,3 +4,7 @@ out
 .env*.local
 *.tsbuildinfo
 next-env.d.ts
+
+# ESP32 Wi-Fi / MQTT credentials
+espscript/**/secrets.h
+espscript/**/build/

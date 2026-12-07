@@ -1,6 +1,14 @@
+import { NextRequest, NextResponse } from "next/server";
+import { studentFromRequest } from "@/server/auth";
 import { addClient } from "@/services/mqttServer";
 
-export async function GET() {
+export const runtime = "nodejs";
+
+export async function GET(request: NextRequest) {
+  // The middleware skips /api, so the feed checks the session itself.
+  if (!studentFromRequest(request)) {
+    return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  }
   const encoder = new TextEncoder();
 
   let removeClient: (() => void) | undefined;

@@ -1,0 +1,29 @@
+# Render Blueprint: one always-running Node web service (not serverless), so the
+# server keeps its MQTT connection to EMQX open. Render dashboard -> New ->
+# Blueprint -> pick this repo. Secrets marked sync: false are typed in there.
+services:
+  - type: web
+    name: remote-triggered-lab
+    runtime: node
+    plan: free
+    region: singapore          # closest Render region to India and EMQX asia-southeast1
+    buildCommand: npm ci && npm run build
+    startCommand: npm start    # next start listens on $PORT, which Render sets
+    healthCheckPath: /login
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MQTT_BROKER_URL
+        sync: false            # mqtts://<deployment>.ala.asia-southeast1.emqxsl.com:8883
+      - key: MQTT_USERNAME
+        sync: false
+      - key: MQTT_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true    # signs login cookies; keeps users signed in across restarts
+      - key: MQTT_MAIN_SUPPLY_TOPIC
+        value: remote-lab/v1/labs/test-lab/commands
+      - key: MQTT_TEST_STATUS_TOPIC
+        value: remote-lab/v1/labs/test-lab/status
+      - key: MQTT_TEST_LAB_ID
+        value: esp32-test-rig

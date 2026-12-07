@@ -20,13 +20,8 @@ import {
  * `sendExperimentCommand` (downlink) and `mqttClient.subscribeToTelemetry`
  * (uplink). The wire protocol lives only in types/mqtt.ts.
  *
- * Today:  command → POST /api/…/commands (ownership check) → mock device
- *         telemetry ← in-browser simulator
- *
- * Later:  command → POST /api/…/commands → server MQTT client → broker → ESP32
- *         telemetry ← ESP32 → broker → server subscriber → WebSocket/SSE → UI
- *
- * Nothing outside this file (and mockDevice.ts, which it replaces) changes.
+ * Main Supply: command → API (ownership/session checks) → server MQTT client → broker → ESP32 LED
+ * Other controls and telemetry remain simulated for this initial hardware test.
  */
 class MockMqttClient implements MqttClientLike {
   async publishCommand(command: ExperimentCommand): Promise<void> {
@@ -42,14 +37,25 @@ class MockMqttClient implements MqttClientLike {
         break;
       }
       case "SET_SWITCH": {
-        // A small chance the acknowledgement never arrives, so the UI's
-        // failure path stays honest.
+        const control = String(command.parameters?.control ?? "");
+        // Main Supply was already published to the real ESP32 by the API route.
+        // Mirror its state only in the simulator so existing mock readings continue.
+        if (control === "main_supply") {
+          setDeviceSwitch(
+            command.sessionId,
+            control,
+            Boolean(command.parameters?.state)
+          );
+          break;
+        }
+
+        // Other controls remain simulated until their hardware protocol is defined.
         if (Math.random() < 0.04) {
-          throw new Error("The controller did not acknowledge the command. Try again.");
+          throw new Error("The simulated controller did not acknowledge the command. Try again.");
         }
         setDeviceSwitch(
           command.sessionId,
-          String(command.parameters?.control ?? ""),
+          control,
           Boolean(command.parameters?.state)
         );
         break;

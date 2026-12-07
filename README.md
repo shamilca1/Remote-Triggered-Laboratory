@@ -6,6 +6,7 @@ Web frontend for remotely operating Electrical Machines Laboratory experiments. 
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in the broker URL and login
 npm run dev
 ```
 
@@ -15,10 +16,28 @@ Open http://localhost:3000
 
 | Field | Value |
 |---|---|
-| Student id | `EE22B014` |
+| Email | `demo@remotelab.local` |
 | Password | `demo1234` |
 
-Two more seeded accounts exist in `src/data/students.ts` (same password).
+More seeded accounts exist in `src/data/students.ts` (same password). Accounts created with Sign up live in server memory and disappear when the server restarts.
+
+## ESP32 test rig (real hardware)
+
+The laboratory list includes **ESP32 test rig (HW-T1)**, tagged *Real ESP32*. It is a test bench only: Main Supply switches the ESP32 onboard LED (GPIO 2). It does **not** switch laboratory power. Every other setup is simulated.
+
+- Path: browser → Next.js API (server-side MQTT, TLS + login) → EMQX Cloud → ESP32. Broker credentials never reach the browser.
+- The rig shows *Available* only while the ESP32 is connected. It announces `online` on `remote-lab/v1/labs/test-lab/status`, and its last will makes the broker publish `offline` if the board drops off (within about 45 s).
+- Firmware: `espscript/remotelab/remotelab.ino`. Copy `secrets.example.h` to `secrets.h` (git-ignored) and fill in Wi-Fi (2.4 GHz) and the MQTT login.
+
+## Deploy (Render)
+
+The server keeps a persistent MQTT connection, so it needs an always-running Node process, not serverless functions.
+
+1. Render dashboard → **New → Blueprint** → select this repository (`render.yaml`).
+2. Enter `MQTT_BROKER_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` when asked. `SESSION_SECRET` is generated.
+3. Wait for the deploy, then open the `onrender.com` URL.
+
+The free plan sleeps after about 15 minutes idle. The first visit after that takes a minute while it wakes. Logins survive this, but running sessions and sign-ups do not.
 
 ## Student journey
 
@@ -78,7 +97,7 @@ The telemetry simulator ramps values toward per-experiment targets (load switche
 - Session ids follow `EM-2026-XXXXXX`; readings are snapshots of live values at click time.
 - Cancelled sessions preserve readings but skip result computation.
 - Setup wiring check fails ~12% of the time to exercise the retry path; switch commands are randomly rejected ~4% of the time to exercise toast errors.
-- Auth cookie is client-set and unsigned — a stand-in for a real session token.
+- Auth cookie is HTTP-only and HMAC-signed with `SESSION_SECRET` (7-day expiry); accounts are still in memory, standing in for a database.
 
 ## Stack
 

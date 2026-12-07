@@ -6,7 +6,26 @@ export class ApiError extends Error {
   }
 }
 
+let redirectingToLogin = false;
+
+/**
+ * Logins live in server memory, so a server restart (or a new deploy) makes
+ * an existing cookie stale: pages still open but every API call returns 401.
+ * Clear the cookie and send the user to sign in, then back to this page.
+ */
+function handleExpiredLogin(): void {
+  if (typeof window === "undefined" || redirectingToLogin) return;
+  redirectingToLogin = true;
+  const from = window.location.pathname;
+  void fetch("/api/auth/logout", { method: "POST" })
+    .catch(() => undefined)
+    .finally(() => {
+      window.location.href = `/login?from=${encodeURIComponent(from)}`;
+    });
+}
+
 async function parseError(response: Response): Promise<never> {
+  if (response.status === 401) handleExpiredLogin();
   let message = `Request failed (${response.status}).`;
   try {
     const body = (await response.json()) as { error?: string };

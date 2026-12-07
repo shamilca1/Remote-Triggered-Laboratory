@@ -3,6 +3,27 @@ import type { Laboratory, LaboratoryStatus } from "@/types";
 /** Physical setups. Later a `laboratories` table; live status comes from MQTT presence. */
 export const laboratories: Laboratory[] = [
   {
+    // The real ESP32 proof of concept. Main Supply drives its onboard LED;
+    // nothing else on this rig is lab hardware yet. Its id must match
+    // MQTT_TEST_LAB_ID on the server (default "esp32-test-rig").
+    id: "esp32-test-rig",
+    name: "ESP32 test rig",
+    labNumber: "HW-T1",
+    location: "Project bench · onboard LED test, no lab power",
+    setupName: "ESP32 DevKit V1 · Main Supply switches the onboard LED",
+    controllerId: "esp32-test-lab",
+    supportedExperiments: [
+      "dc-speed-control",
+      "dc-shunt-load-test",
+      "im-load-test",
+      "transformer-oc-sc",
+      "swinburnes-test",
+      "dc-brake-test",
+      "im-nl-br",
+    ],
+    liveHardware: true,
+  },
+  {
     id: "lab-em-1",
     name: "Electrical machines lab 1",
     labNumber: "EM-L1",
@@ -59,7 +80,10 @@ export const laboratories: Laboratory[] = [
   },
 ];
 
-/** Seed statuses for the mock backend store. */
+/**
+ * Seed statuses for the simulated setups. The ESP32 test rig has no seed:
+ * the server derives its status from the controller's MQTT presence.
+ */
 export const seedLaboratoryStatuses: LaboratoryStatus[] = [
   { laboratoryId: "lab-em-1", availability: "AVAILABLE", lastSeen: new Date().toISOString() },
   {

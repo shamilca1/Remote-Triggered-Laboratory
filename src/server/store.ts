@@ -1,5 +1,6 @@
 import { getExperimentById } from "@/data/experiments";
 import { laboratories, seedLaboratoryStatuses } from "@/data/laboratories";
+import { getHardwarePresence, hardwareLabId } from "@/services/mqttServer";
 import type {
   ExperimentReading,
   ExperimentResultSummary,
@@ -39,21 +40,37 @@ function store(): MockStore {
   return globalRef.__rtlStore;
 }
 
+/**
+ * Simulated setups use their stored status. The real ESP32 rig is ENGAGED
+ * while a session holds it, otherwise AVAILABLE only while the board reports
+ * online over MQTT, and OFFLINE whenever it (or the broker) is unreachable.
+ */
+function statusOf(laboratoryId: string): LaboratoryStatus {
+  const stored = store().statuses.get(laboratoryId);
+  if (laboratoryId !== hardwareLabId()) {
+    return (
+      stored ?? {
+        laboratoryId,
+        availability: "OFFLINE",
+        lastSeen: new Date(0).toISOString(),
+      }
+    );
+  }
+  if (stored?.availability === "ENGAGED") return stored;
+  const presence = getHardwarePresence();
+  return {
+    laboratoryId,
+    availability: presence.online ? "AVAILABLE" : "OFFLINE",
+    lastSeen: presence.since ?? new Date(0).toISOString(),
+  };
+}
+
 export function getLabsWithStatus(experimentId?: string): LaboratoryWithStatus[] {
-  const { statuses } = store();
   return laboratories
     .filter((laboratory) =>
       experimentId ? laboratory.supportedExperiments.includes(experimentId) : true
     )
-    .map((laboratory) => ({
-      laboratory,
-      status:
-        statuses.get(laboratory.id) ?? {
-          laboratoryId: laboratory.id,
-          availability: "OFFLINE" as const,
-          lastSeen: new Date(0).toISOString(),
-        },
-    }));
+    .map((laboratory) => ({ laboratory, status: statusOf(laboratory.id) }));
 }
 
 export type ReserveResult =
@@ -75,12 +92,15 @@ export function reserveLaboratory(
   if (!laboratory.supportedExperiments.includes(experimentId)) {
     return { ok: false, code: 400, error: "This setup does not support the selected experiment." };
   }
-  const status = s.statuses.get(laboratoryId);
-  if (!status || status.availability !== "AVAILABLE") {
+  const status = statusOf(laboratoryId);
+  if (status.availability !== "AVAILABLE") {
     return {
       ok: false,
       code: 409,
-      error: "The laboratory setup is no longer available. Choose another setup.",
+      error:
+        status.availability === "OFFLINE" && laboratoryId === hardwareLabId()
+          ? "The ESP32 is offline. Check that it is powered and connected to the broker."
+          : "The laboratory setup is no longer available. Choose another setup.",
     };
   }
 

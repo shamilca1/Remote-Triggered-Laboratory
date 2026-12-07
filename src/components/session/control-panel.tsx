@@ -12,12 +12,15 @@ export function ControlPanel({
   pendingId,
   disabled,
   onToggle,
+  liveHardware = false,
 }: {
   controls: ControlSpec[];
   switches: Record<string, boolean>;
   pendingId: string | null;
   disabled: boolean;
   onToggle: (control: ControlSpec, next: boolean) => void;
+  /** The session runs on the ESP32 test rig, where Main Supply drives the LED. */
+  liveHardware?: boolean;
 }) {
   const labelOf = (id: string) => controls.find((c) => c.id === id)?.label ?? id;
 
@@ -37,7 +40,9 @@ export function ControlPanel({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900">{control.label}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                    {control.description}
+                    {liveHardware && control.id === "main_supply"
+                      ? "ESP32 test mode: toggles the onboard LED only."
+                      : control.description}
                   </p>
                   {blocked && control.interlock && (
                     <p className="mt-1 flex items-center gap-1 text-xs text-amber-600">

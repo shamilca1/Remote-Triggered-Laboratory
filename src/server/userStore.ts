@@ -1,6 +1,6 @@
 import "server-only";
 
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { seedUsers } from "@/data/students";
 import type { ProfileUpdateInput, SignUpInput, User } from "@/types";
 
@@ -11,7 +11,7 @@ interface StoredUser extends User {
 interface UserStore {
   usersById: Map<string, StoredUser>;
   userIdByEmail: Map<string, string>;
-  sessions: Map<string, string>;
+  revokedSessions: Set<string>;
 }
 
 const globalRef = globalThis as typeof globalThis & { __rtlUsers?: UserStore };
@@ -46,7 +46,7 @@ function createStore(): UserStore {
     usersById.set(stored.id, stored);
     userIdByEmail.set(normaliseEmail(stored.email), stored.id);
   }
-  return { usersById, userIdByEmail, sessions: new Map() };
+  return { usersById, userIdByEmail, revokedSessions: new Set() };
 }
 
 function store(): UserStore {
@@ -83,20 +83,55 @@ export function authenticate(email: string, password: string): User | null {
   return user && passwordMatches(password, user.passwordHash) ? publicUser(user) : null;
 }
 
+// Login tokens are signed (HMAC-SHA256 with SESSION_SECRET) rather than kept
+// in a server-side table, so a login survives a server restart, a redeploy,
+// or the host putting the app to sleep. Format: <userId b64url>.<expiry ms>.<sig>
+export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
+
+const globalSecret = globalThis as typeof globalThis & { __rtlSessionSecret?: string };
+
+function sessionSecret(): string {
+  const configured = process.env.SESSION_SECRET;
+  if (configured && configured.length >= 16) return configured;
+  if (!globalSecret.__rtlSessionSecret) {
+    if (process.env.NODE_ENV === "production") {
+      // Without a fixed secret every restart signs everyone out.
+      console.error("[auth] SESSION_SECRET is not set (min 16 chars); logins will reset on every restart.");
+      globalSecret.__rtlSessionSecret = randomBytes(32).toString("hex");
+    } else {
+      globalSecret.__rtlSessionSecret = "rtl-development-only-session-secret";
+    }
+  }
+  return globalSecret.__rtlSessionSecret;
+}
+
+function sign(payload: string): string {
+  return createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+}
+
 export function createSession(userId: string): string {
-  const token = randomBytes(32).toString("base64url");
-  store().sessions.set(token, userId);
-  return token;
+  const expires = Date.now() + SESSION_MAX_AGE_SECONDS * 1000;
+  const payload = `${Buffer.from(userId).toString("base64url")}.${expires}`;
+  return `${payload}.${sign(payload)}`;
 }
 
 export function getUserFromSession(token: string): User | null {
-  const userId = store().sessions.get(token);
-  const user = userId ? store().usersById.get(userId) : undefined;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [encodedId, expires, signature] = parts;
+  const expected = Buffer.from(sign(`${encodedId}.${expires}`));
+  const actual = Buffer.from(signature);
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  if (!(Number(expires) > Date.now())) return null;
+  if (store().revokedSessions.has(token)) return null;
+  const userId = Buffer.from(encodedId, "base64url").toString();
+  const user = store().usersById.get(userId);
   return user ? publicUser(user) : null;
 }
 
+/** Logout: the browser cookie is cleared too; this blocks reuse of a copied token until restart. */
 export function deleteSession(token: string | undefined): void {
-  if (token) store().sessions.delete(token);
+  if (token) store().revokedSessions.add(token);
 }
 
 export function updateUser(userId: string, input: ProfileUpdateInput): { user?: User; error?: string } {

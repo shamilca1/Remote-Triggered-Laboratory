@@ -34,7 +34,9 @@ export function LaboratorySelector({
     try {
       const results = await getLaboratoriesForExperiment(experiment.id);
       setLaboratories(results);
-    } catch {
+    } catch (cause) {
+      // A 401 (expired login) is handled by the API helper, which redirects.
+      if (cause instanceof ApiError && cause.status === 401) return;
       setError("Could not load laboratory status. Check your connection and retry.");
     }
   }, [experiment.id]);
@@ -116,6 +118,15 @@ export function LaboratorySelector({
                     <span className="font-mono text-xs text-slate-400">
                       {laboratory.labNumber}
                     </span>
+                    {laboratory.liveHardware ? (
+                      <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">
+                        Real ESP32
+                      </span>
+                    ) : (
+                      <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+                        Simulated
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-sm text-slate-600">{laboratory.setupName}</p>
                   <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
@@ -131,6 +142,9 @@ export function LaboratorySelector({
                         ? `Currently running: ${status.currentExperimentName}`
                         : "Currently being used"}
                     </p>
+                  )}
+                  {status.availability === "OFFLINE" && laboratory.liveHardware && (
+                    <p className="text-xs text-slate-500">ESP32 not connected to the broker</p>
                   )}
                   {status.availability === "MAINTENANCE" && (
                     <p className="text-xs text-amber-600">Under scheduled maintenance</p>
